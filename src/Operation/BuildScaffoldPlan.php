@@ -797,25 +797,36 @@ final class BuildScaffoldPlan {
 
 
 	/**
-	 * sync: controlled update of managed files; create-only mostly untouched.
+	 * Decide what sync does with one target.
 	 *
-	 * No state for a package => missing behaves as install; existing-unknown is
-	 * adopted as clean baseline when it matches the current render, else stop / .new
-	 * (contract §10).
+	 * Brings managed files to the current rendering without losing a local edit. A create-only
+	 * file belongs to the application once it exists.
 	 *
-	 * @param  array<string,mixed> $ctx
-	 * @return array<string,mixed>
+	 * Behavior:
+	 * - Creates a missing target, whatever its policy.
+	 * - Leaves an existing create-only target alone unless forced.
+	 * - Adopts a managed target that holds the current rendering when its record is missing or
+	 *   outdated: Only the record is written, also when forced.
+	 * - Updates a managed target that matches its recorded baseline, without a backup.
+	 * - Writes .new for any other managed target. When forced, overwrites the target after a
+	 *   backup instead.
+	 *
+	 * @param  string  $policy  managed or create-only.
+	 * @param  string  $status  Status that planFile() detected.
+	 * @param  bool  $force  Whether bytes that differ may be overwritten.
+	 * @param  array<string,mixed>  $ctx  Per-file planning context.
+	 * @return array{action:string,reason?:string,backup?:bool,apply?:array<string,mixed>}
+	 * @throws \CitOmni\Installer\Exception\InstallerException  When the stub cannot be rendered or the target cannot be read.
 	 */
 	private function decideSync(string $policy, string $status, bool $force, array $ctx): array {
 		if ($policy === 'create-only') {
 			if ($status === 'missing') {
 				return $this->createWith($ctx, $ctx['pkgPlaceholders']);
 			}
-			// create_only_present: never touched without --force (contract §8).
+
 			return $force ? $this->forceOverwrite($ctx) : ['action' => 'none'];
 		}
 
-		// managed
 		switch ($status) {
 			case 'missing':
 				return $this->createWith($ctx, $ctx['pkgPlaceholders']);
@@ -828,26 +839,19 @@ final class BuildScaffoldPlan {
 
 			case 'update_available':
 			case 'placeholder_drift':
-				// Disk matches prior baseline => safe to update; no backup required.
+				// The file is an earlier rendering, so replacing it loses no edit and needs no backup.
 				return $this->updateClean($ctx);
 
 			case 'local_modified':
-				return $force ? $this->forceOverwrite($ctx) : $this->writeNew($ctx);
-
 			case 'unknown_existing':
-				// disk is guaranteed a string here: unknown_existing only arises for an
-				// existing managed target, whose bytes planFile() already read.
-				$ck   = $this->render($ctx['sourceAbs'], $ctx['pkgPlaceholders']);
-				$disk = (string)$ctx['disk'];
-				if (Checksum::matches($disk, $ck[1])) {
-					// Matches current render: adopt as clean baseline (register only, no file write).
-					return [
-						'action' => 'register_state',
-						'reason' => 'adopt_clean_baseline',
-						'apply'  => $this->applyState($ctx, $ctx['pkgPlaceholders'], $ck),
-					];
+				// The record cannot tell an edit from a file that Git or a developer brought up to
+				// date without the installer. The current rendering can.
+				$ck = $this->render($ctx['sourceAbs'], $ctx['pkgPlaceholders']);
+				if (Checksum::matches((string)$ctx['disk'], $ck[1])) {
+					return ['action' => 'register_state', 'reason' => 'adopt_clean_baseline', 'apply' => $this->applyState($ctx, $ctx['pkgPlaceholders'], $ck)];
 				}
-				// Cache the render so forceOverwrite/writeNew don't read the stub a second time.
+
+				// Saves forceOverwrite() and writeNew() a second read of the stub.
 				$ctx['currentCk'] = $ck;
 				return $force ? $this->forceOverwrite($ctx) : $this->writeNew($ctx);
 		}

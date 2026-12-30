@@ -42,8 +42,7 @@ use CitOmni\Installer\Exception\ConflictException;
  *        target atomically, stage a state entry.
  *     2) update with `backup_required` (forced overwrite) -> copy the existing target
  *        to var/backups/citomni-installer/<ts>/<target> atomically, THEN overwrite.
- *     3) write_new -> render `<target>.new`, write it only when missing, reuse an exact
- *        generated sidecar, and refuse to overwrite a differing existing sidecar. State is
+ *     3) write_new -> render `<target>.new` and write it, also over an earlier one. State is
  *        NOT updated (the recorded baseline must keep pointing at the prior rendered bytes).
  *     4) register_state -> no file write; re-resolve the target, re-render the source, and
  *        confirm the current disk bytes still match the freshly rendered baseline before
@@ -370,11 +369,23 @@ final class ApplyScaffoldPlan {
 	}
 
 	/**
-	 * Write a `<target>.new` sidecar without touching the live file or the recorded baseline.
+	 * Write the current rendering next to the target as .new.
 	 *
-	 * write_new is chosen by the plan when a managed target is locally modified (or an
-	 * unknown existing file does not match the current render) and --force was not given.
-	 * State is intentionally left unchanged so the next run still reports the local edit.
+	 * Leaves the target and its record alone, so the next plan still compares the target with
+	 * the baseline that it differs from.
+	 *
+	 * Behavior:
+	 * - Replaces an existing .new.
+	 * - A dry run checks and renders as usual, but writes nothing and reports new_status planned.
+	 *
+	 * @param  array<string,string>  $base  Public fields of the plan entry.
+	 * @param  array<string,mixed>  $apply  Snapshot from the _apply block of the plan entry.
+	 * @param  bool  $dryRun
+	 * @return array{entry:array<string,string>,state:null}
+	 * @throws \CitOmni\Installer\Exception\InstallerException  When a path is unsafe or the stub cannot be rendered.
+	 * @throws \CitOmni\Installer\Exception\ConflictException  When the target or the rendering changed since planning.
+	 * @throws \CitOmni\Installer\Exception\FilesystemException  When the path of the .new is no regular file, or a file cannot be read or written.
+	 * @see \CitOmni\Installer\Operation\BuildScaffoldPlan  Decides which targets get a .new.
 	 */
 	private function applyWriteNew(array $base, array $apply, bool $dryRun): array {
 		$normTarget      = (string)($apply['target'] ?? '');

@@ -144,13 +144,16 @@ ScaffoldManifestLocator::forAppRoot() and InstallerCli for normal usage.
 
 ## Tests
 
-The suites follow the CitOmni test convention: each one is a standalone PHP script
-without a test framework, and `tests/run.php` runs them all. They require PHP 8.5 or
+The suites follow the [CitOmni testing guide](https://github.com/citomni/docs/blob/main/contribute/testing-guide.md):
+each one is a standalone PHP script without a test framework. They require PHP 8.5 or
 newer, autoload this checkout directly, and create disposable fixtures; no Composer
-install is needed:
+install is needed. `tests/run.php` runs them all with the runner of citomni/testing,
+which it takes from the directory in `CITOMNI_TEST_VENDOR`, such as an app's `vendor/`,
+and fails without it. One suite alone needs neither the runner nor the variable:
 
 ```sh
 php tests/run.php
+php tests/lifecycle/run.php
 ```
 
 The lifecycle suite covers environment materialization end to end. Most of its cases

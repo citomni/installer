@@ -69,6 +69,9 @@ const PLACEHOLDERS = ['APP_NAME' => 'Demo', 'APP_NAMESPACE' => 'App'];
 const INDEX_STUB = "<?php\n// app: {{APP_NAME}} ns: {{APP_NAMESPACE}}\n";
 const RENDERED_INDEX = "<?php\n// app: Demo ns: App\n";
 
+/** The same stub after an upstream change, rendered with PLACEHOLDERS. */
+const ADVANCED_INDEX = RENDERED_INDEX . "// upstream change\n";
+
 const ROUTES_STUB = "<?php\nreturn []; // {{APP_NAME}}\n";
 
 
@@ -152,6 +155,20 @@ final class Fixture {
 				],
 			],
 		], Environment::DEV);
+	}
+
+
+	/**
+	 * Bring public/index.php and its stub to the next version without the installer.
+	 *
+	 * Leaves a record that is older than the file, as a Git pull does, or a .new that replaces
+	 * its target.
+	 *
+	 * @return void
+	 */
+	public function advanceIndex(): void {
+		\file_put_contents($this->package . '/resources/scaffold/index.php.stub', INDEX_STUB . "// upstream change\n");
+		\file_put_contents($this->app . '/public/index.php', ADVANCED_INDEX);
 	}
 }
 
@@ -301,6 +318,24 @@ $checks = [
 		same(true, $index['_apply']['backup_required'] ?? null, '_apply.backup_required');
 	},
 
+	'sync adopts a managed target that holds the current render under an older record' => static function (Fixture $f): void {
+		$f->recordIndexBaseline();
+		$f->advanceIndex();
+
+		$index = entry($f->plan('sync'), 'public/index.php');
+		same(['local_modified', 'adopt_clean_baseline', 'register_state'], [$index['status'], $index['reason'], $index['action']], 'status, reason, action');
+		same(Checksum::sha256(ADVANCED_INDEX), $index['_apply']['rendered_checksum'] ?? null, '_apply.rendered_checksum');
+	},
+
+	'forced sync adopts a target that holds the current render instead of overwriting it' => static function (Fixture $f): void {
+		$f->recordIndexBaseline();
+		$f->advanceIndex();
+
+		$index = entry($f->plan('sync', ['force' => true]), 'public/index.php');
+		same(['adopt_clean_baseline', 'register_state'], [$index['reason'], $index['action']], 'reason, action');
+		expect(!\array_key_exists('backup', $index), 'A forced adoption plans a backup.');
+	},
+
 	// -- Plan: create-only targets ----------------------------------
 
 	'sync creates a missing create-only target' => static function (Fixture $f): void {
@@ -380,6 +415,22 @@ $checks = [
 		same(RENDERED_INDEX, @\file_get_contents($f->app . '/public/index.php.new'), 'public/index.php.new');
 		same($modified, \file_get_contents($f->app . '/public/index.php'), 'public/index.php');
 		same($stateBefore, \file_get_contents($f->state->path()), 'state file bytes');
+	},
+
+	'sync records a file that already holds the current render, and the next sync has nothing to do' => static function (Fixture $f): void {
+		$f->materialized();
+		$f->apply->apply($f->plan('install'));
+		$f->advanceIndex();
+
+		$result = $f->apply->apply($f->plan('sync'));
+		same([true, 'registered', true], [$result['ok'], entry($result, 'public/index.php')['applied'], $result['state_written']], 'ok, applied, state_written');
+		expect(!\file_exists($f->app . '/public/index.php.new'), 'Sync wrote .new for a file that holds the current render.');
+		same(ADVANCED_INDEX, \file_get_contents($f->app . '/public/index.php'), 'public/index.php');
+		$recorded = $f->state->readPackages()[PACKAGE]['files']['public/index.php'] ?? [];
+		same(Checksum::sha256(ADVANCED_INDEX), $recorded['rendered_checksum'] ?? null, 'recorded rendered_checksum');
+
+		$result = $f->apply->apply($f->plan('sync'));
+		same(['up_to_date', 'skipped', false], [entry($result, 'public/index.php')['status'], entry($result, 'public/index.php')['applied'], $result['state_written']], 'second sync: status, applied, state_written');
 	},
 
 	'forced sync backs up the modified bytes, then writes and records the render' => static function (Fixture $f): void {

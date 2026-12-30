@@ -26,6 +26,9 @@
 		"php": "^8.5",
 		"citomni/kernel": "^1.0.2.8"
 	},
+	"require-dev": {
+		"citomni/testing": "^1.0"
+	},
 	"bin": [
 		"bin/citomni-installer"
 	],

@@ -6,7 +6,7 @@ Isolated checks for the scaffold decision graph (`BuildScaffoldPlan`) and the on
 php tests/scaffold-plan/run.php
 ```
 
-Expected: `18 passed, 0 failed`
+Expected: `21 passed, 0 failed`
 
 `PASS` lines go to stdout, `FAIL` lines to stderr. The last line holds the totals, and the exit code is 1 when a check fails.
 
@@ -21,6 +21,7 @@ Managed targets:
 - `install` plans a missing target as `create` with its rendered checksum.
 - `sync` leaves an up-to-date target alone, updates a clean target whose stub changed upstream without a backup, and refreshes the baseline of a target that already matches a changed stub.
 - `sync` plans `.new` for a local modification; forced, it overwrites with a backup.
+- `sync` adopts a target that already holds the current render under an older record, also when forced.
 
 Create-only targets:
 
@@ -34,6 +35,7 @@ Apply:
 
 - `install` creates the files and records a managed baseline with both checksums and a create-only baseline with the stub checksum only.
 - `sync` writes `.new` for a local modification and leaves the recorded baseline alone.
+- For a file that already holds the current render under an older record, `sync` writes only the record, neither the file nor a `.new`, and the next `sync` has nothing to do.
 - A forced overwrite backs up the previous bytes under `var/backups/citomni-installer/`, also for a clean file, then writes and records the render.
 - A dry run writes nothing and still reports the outcome.
 - A plan that went stale is a conflict and leaves the stale target alone.

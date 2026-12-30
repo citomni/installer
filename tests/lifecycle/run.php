@@ -1172,6 +1172,30 @@ $tests['install leaves a clean drifted environment baseline to sync'] = static f
 	check($exit === 0 && file_get_contents($app . '/public/environment.txt') === "dev version 2\n", 'Sync did not update the drifted environment target. ' . $output);
 };
 
+$tests['a sync conflict ends when the managed file holds the current rendering'] = static function () use ($base): void {
+	$app = fixture($base, 'sync-conflict-end');
+	installed($app);
+	put($app . '/vendor/test/core/install/tool.stub', "tool version 2\n");
+	put($app . '/bin/tool', "local edit\n");
+
+	foreach (['first', 'second'] as $run) {
+		[$exit, $result, $output] = command($app, ['sync']);
+		check($exit === 4 && resultFile($result, 'bin/tool')['applied'] === 'wrote_new', "The {$run} sync of an edited file reported no conflict. " . $output);
+		check(\file_get_contents($app . '/bin/tool') === "local edit\n", 'Sync overwrote a local edit.');
+	}
+
+	// The developer settles the conflict with the generated file.
+	\rename($app . '/bin/tool.new', $app . '/bin/tool');
+	[$exit, $result, $output] = command($app, ['sync']);
+	check($exit === 0 && resultFile($result, 'bin/tool')['applied'] === 'registered' && $result['state_written'] === true, 'Sync did not record the settled file. ' . $output);
+	check(!\file_exists($app . '/bin/tool.new'), 'Sync wrote .new for a file that holds the current rendering.');
+
+	[$exit, $result, $output] = command($app, ['sync']);
+	check($exit === 0 && resultFile($result, 'bin/tool')['applied'] === 'skipped' && $result['state_written'] === false, 'The next sync still had something to do. ' . $output);
+	[$exit, , $output] = command($app, ['status']);
+	check($exit === 0, 'Status still reported the settled conflict. ' . $output);
+};
+
 $tests['install names every blocking target before writing'] = static function () use ($base): void {
 	$app = fixture($base, 'environment-conflict');
 	put($app . '/public/environment.txt', "stale dev\n");

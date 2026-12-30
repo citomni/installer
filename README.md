@@ -398,6 +398,8 @@ Shows scaffold status without changing files.
 
 It reports whether known scaffold targets are missing, clean, locally modified, affected by upstream stub changes, affected by placeholder changes, or blocked from automatic sync. A create-only target the application [omits](#omitting-create-only-targets) is reported as `omitted`, which does not affect the exit code.
 
+A managed file is compared with its record in installer state. A file that already holds the current rendering, but has no record or one of earlier bytes, is therefore reported as `unknown_existing` or `local_modified` (exit `4`) until `sync` or `install` has recorded it.
+
 It also compares the [.gitignore block](#gitignore-block) with every installed package, including with `--package`: `up_to_date`, `update_available` (exit `3`, also for a Git checkout without a `.gitignore`), `malformed` (exit `4`), `absent` when the application has no `.gitignore` and lies outside a Git checkout, or `unsupported` when the installer cannot maintain it, such as a symlinked `.gitignore`.
 
 Examples:
@@ -541,7 +543,7 @@ Default behavior:
 - Updates files that still match the previous rendered baseline.
 - Does not overwrite locally modified files.
 - Writes the current rendered scaffold to `.new` when a local modification blocks automatic sync.
-- Adopts an unknown existing managed file into state without rewriting it when its bytes exactly match the current rendered scaffold.
+- Adopts an existing managed file into state without rewriting it when its bytes exactly match the current rendered scaffold. That covers a file without a record and one with a record of earlier bytes, for example because Git brought the file up to date or its `.new` replaced it. `--force` makes no difference, because there is nothing to overwrite.
 - Does not update existing `create-only` files by default; forced replacement requires `--force` or `--force=yes`.
 - Refreshes the [.gitignore block](#gitignore-block) from every installed package, also with `--package`, and creates a missing `.gitignore` in a Git checkout. A positional target leaves `.gitignore` alone.
 
@@ -567,6 +569,8 @@ public/index.php changed locally and was not overwritten.
 Current rendered scaffold written to public/index.php.new
 Review public/index.php and public/index.php.new before merging manually.
 ```
+
+The conflict ends when `public/index.php` holds the current rendering, for example because `public/index.php.new` has replaced it: The next `sync` records the file and exits `0`. While the file still differs, every `sync` reports the conflict again.
 
 Post-MVP may add a `diff` command for comparing local app files against the current rendered upstream scaffold.
 
@@ -976,9 +980,8 @@ The table below covers ordinary scaffold lifecycle commands. `environment <env>`
 | Situation | Default behavior |
 |---|---|
 | Target is missing | Create file |
-| Managed target exists but has no state | `install` and `sync` adopt an exact current rendered match; otherwise `install` conflicts and `sync` writes `.new` unless forced |
+| Managed target exists but has no state, or differs from its recorded `rendered_checksum` | `install` and `sync` adopt an exact current rendered match; otherwise `install` conflicts and `sync` writes `.new` unless forced |
 | Managed target matches previous `rendered_checksum` | Leave unchanged if it also matches the current render; otherwise update to the current render |
-| Target is locally modified | Do not overwrite |
 | Target is `create-only` and exists | Do not touch unless explicitly forced |
 | Target is `create-only` and listed under `omit` | Leave it alone, also when forced: no create, update, backup or `.new`, and no new or refreshed state record; `status` reports `omitted` |
 | Environment-aware target differs during `install` | Stop before writing and list every blocking target |

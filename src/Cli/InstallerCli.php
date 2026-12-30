@@ -347,6 +347,12 @@ Run 'citomni-installer <command> --help' for command-specific help.
 TXT;
 	}
 
+	/**
+	 * Return the help text of one command.
+	 *
+	 * @param  string  $name  Command name.
+	 * @return string  The general help when no command has the name.
+	 */
 	private function commandUsage(string $name): string {
 		return match ($name) {
 			'doctor' => <<<TXT
@@ -496,12 +502,14 @@ Creates missing scaffold files, except create-only targets listed under omit in
 config/citomni_installer.php, and moves managed files forward to the current
 stub/placeholders, but only while the file on disk still matches its recorded
 baseline. Locally modified files are never overwritten by default: a sibling
-<target>.new is written instead. With --force, the existing file is backed up and
-replaced after confirmation; use --force=yes to confirm without prompting. An
-optional positional [target] limits the run to a single app-relative file. Without
-a target, sync also refreshes the citomni/installer block in .gitignore from every
-installed package, also with --package, and creates a missing .gitignore in a Git
-checkout. Use --dry-run to preview.
+<target>.new is written instead. A managed file that already holds the current
+rendering, for example because the .new replaced it, is only recorded as the new
+baseline. With --force, a file that differs is backed up and replaced after
+confirmation; use --force=yes to confirm without prompting. An optional positional
+[target] limits the run to a single app-relative file. Without a target, sync also
+refreshes the citomni/installer block in .gitignore from every installed package,
+also with --package, and creates a missing .gitignore in a Git checkout. Use
+--dry-run to preview.
 
 Exit codes:
   0  up to date / applied      4  conflicts / .new written (manual action)
