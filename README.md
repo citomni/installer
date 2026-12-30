@@ -572,6 +572,8 @@ Review public/index.php and public/index.php.new before merging manually.
 
 The conflict ends when `public/index.php` holds the current rendering, for example because `public/index.php.new` has replaced it: The next `sync` records the file and exits `0`. While the file still differs, every `sync` reports the conflict again.
 
+A `.new` is a generated file, not a workspace. The next `sync` that finds the conflict again overwrites it without a backup or a warning, so merge in the target file and not in the `.new`. The installer never deletes a `.new`: Remove a leftover one by hand.
+
 Post-MVP may add a `diff` command for comparing local app files against the current rendered upstream scaffold.
 
 ---
